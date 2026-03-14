@@ -286,7 +286,7 @@ def main():
 
     event_engine = EventEngine()
     main_engine = MainEngine(event_engine)
-    
+
     main_engine.add_gateway(CtpGateway)
     main_engine.add_app(CtaStrategyApp)
     main_engine.add_app(CtaBacktesterApp)
@@ -304,6 +304,199 @@ if __name__ == "__main__":
 在该目录下打开CMD（按住Shift->点击鼠标右键->在此处打开命令窗口/PowerShell）后运行下列命令启动VeighNa Trader：
 
     python run.py
+
+### 使用示例
+
+#### 示例 1: 启动 CTA 策略交易
+
+```python
+from vnpy.event import EventEngine
+from vnpy.trader.engine import MainEngine
+from vnpy.trader.ui import MainWindow, create_qapp
+
+from vnpy_ctp import CtpGateway
+from vnpy_ctastrategy import CtaStrategyApp
+
+def main():
+    qapp = create_qapp()
+
+    event_engine = EventEngine()
+    main_engine = MainEngine(event_engine)
+
+    # 添加 CTP 交易接口
+    main_engine.add_gateway(CtpGateway)
+
+    # 添加 CTA 策略模块
+    main_engine.add_app(CtaStrategyApp)
+
+    main_window = MainWindow(main_engine, event_engine)
+    main_window.showMaximized()
+
+    qapp.exec()
+
+if __name__ == "__main__":
+    main()
+```
+
+#### 示例 2: 编写简单 CTA 策略
+
+```python
+from vnpy_ctastrategy.backtesting import BacktestingEngine, OptimizationSetting
+from vnpy_ctastrategy.strategies.double_ma_strategy import DoubleMaStrategy
+
+# 创建回测引擎
+engine = BacktestingEngine()
+
+# 设置回测参数
+engine.set_parameters(
+    vt_symbol="IF300.CFFEX",
+    interval="1m",
+    start=datetime(2024, 1, 1),
+    end=datetime(2024, 12, 31),
+    rate=0.3/10000,
+    slippage=0.2,
+    size=300,
+    pricetick=0.2,
+    capital=1000000,
+)
+
+# 添加策略
+engine.add_strategy(DoubleMaStrategy, {})
+
+# 运行回测
+engine.run_backtesting()
+
+# 显示结果
+df = engine.calculate_result()
+print(df)
+```
+
+#### 示例 3: 连接多个交易接口
+
+```python
+from vnpy.event import EventEngine
+from vnpy.trader.engine import MainEngine
+
+# 交易接口
+from vnpy_ctp import CtpGateway          # 国内期货
+from vnpy_xtp import XtpGateway          # 国内证券
+from vnpy_ib import IbGateway            # 海外证券
+
+# 启动事件引擎
+event_engine = EventEngine()
+main_engine = MainEngine(event_engine)
+
+# 添加多个交易接口
+main_engine.add_gateway(CtpGateway)
+main_engine.add_gateway(XtpGateway)
+main_engine.add_gateway(IbGateway)
+
+# 连接 CTP
+main_engine.connect({
+    "userid": "simnow_userid",
+    "password": "simnow_password",
+    "brokerid": "9999",
+    "td_address": "180.168.146.187:10130",
+    "md_address": "180.168.146.187:10131",
+}, "CTP")
+```
+
+#### 示例 4: 使用数据服务
+
+```python
+from vnpy.event import EventEngine
+from vnpy.trader.engine import MainEngine
+from vnpy_rqdata import RqdataGateway
+
+event_engine = EventEngine()
+main_engine = MainEngine(event_engine)
+
+# 添加 RQData 行情接口
+main_engine.add_gateway(RqdataGateway)
+
+# 下载历史数据
+from datetime import datetime
+from vnpy.trader.object import BarData
+
+# 订阅行情获取数据
+main_engine.subscribe("IF300.CFFEX", "RQDATA")
+```
+
+#### 示例 5: AI 量化策略 (vnpy.alpha)
+
+```python
+from vnpy_alpha.dataset import Alpha158Dataset
+from vnpy_alpha.model import LgbModel
+from vnpy_alpha.strategy import CrossSectionStrategy
+
+# 创建因子数据集
+dataset = Alpha158Dataset(
+    symbols=["000001.SZ", "000002.SZ", "000300.SH"],
+    start_date="2023-01-01",
+    end_date="2024-12-31"
+)
+
+# 生成训练数据
+df = dataset.generate()
+
+# 训练模型
+model = LgbModel()
+model.train(df)
+
+# 创建策略
+strategy = CrossSectionStrategy(
+    model=model,
+    top_n=5,           # 持仓前5名
+    rebalance_freq="1d"  # 每日调仓
+)
+
+# 运行回测
+strategy.backtest(start_date="2024-01-01", end_date="2024-12-31")
+```
+
+#### 示例 6: 期权交易
+
+```python
+from vnpy_optionmaster import OptionMasterApp
+from vnpy_ctp import CtpGateway
+
+event_engine = EventEngine()
+main_engine = MainEngine(event_engine)
+
+# 添加接口和模块
+main_engine.add_gateway(CtpGateway)
+main_engine.add_app(OptionMasterApp)
+
+# 计算隐含波动率
+from vnpy_optionmaster import calculate_implied_volatility
+iv = calculate_implied_volatility(
+    underlying_price=4.5,
+    strike_price=4.5,
+    time_to_expiry=0.25,
+    option_price=0.1,
+    option_type="call"
+)
+```
+
+#### 示例 7: 算法交易
+
+```python
+from vnpy_algotrading import AlgoTradingApp
+
+# 创建 TWAP 算法订单
+from vnpy_algotrading.twap_algo import TwapAlgoTemplate
+
+class MyTwapAlgo(TwapAlgoTemplate):
+    def __init__(self, algo_engine, algo_name, vt_symbol):
+        super().__init__(algo_engine, algo_name, vt_symbol)
+
+    def on_order_traded(self, order: OrderData):
+        """成交回调"""
+        print(f"成交: {order.traded_volume} @ {order.avg_price}")
+
+# 添加到主引擎
+main_engine.add_app(AlgoTradingApp)
+```
 
 ## 贡献代码
 
